@@ -44,12 +44,22 @@ const maskHoldingName = (name, isMasked = false) => {
 };
 
 export default function TaxHarvestingView({ isMasked = false }) {
-  const { authFetch } = useAuth();
+  const { authFetch, user } = useAuth();
   const { memberNames, defaultOwner } = useTenant();
+  const allowedOwners = user?.allowed_owners || ['*'];
+  const isScopedUser = Boolean(user && !allowedOwners.includes('*'));
+  const scopedIndividualOwners = isScopedUser
+    ? (memberNames.filter((n) => allowedOwners.some((a) => a.toLowerCase() === n.toLowerCase())).length
+        ? memberNames.filter((n) => allowedOwners.some((a) => a.toLowerCase() === n.toLowerCase()))
+        : allowedOwners)
+    : (memberNames.length ? memberNames : [defaultOwner || 'Primary']);
+
   const [taxData, setTaxData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const [selectedOwner, setSelectedOwner] = useState(defaultOwner || 'ALL');
+  const [selectedOwner, setSelectedOwner] = useState(
+    isScopedUser ? (scopedIndividualOwners[0] || defaultOwner || 'ALL') : (defaultOwner || 'ALL')
+  );
   const [activeTab, setActiveTab] = useState('LTCG_HARVEST'); // 'LTCG_HARVEST' | 'LOSS_HARVEST' | 'AGING_WATCHLIST' | 'REALIZED_LEDGER'
   const [lossFilter, setLossFilter] = useState('ALL'); // 'ALL' | 'STCL' | 'LTCL'
   const [showTaxRules, setShowTaxRules] = useState(false);
@@ -183,7 +193,7 @@ export default function TaxHarvestingView({ isMasked = false }) {
     };
   }, [consolidatedRealized]);
 
-  const individualOwners = memberNames.length ? memberNames : [defaultOwner || 'Primary'];
+  const individualOwners = scopedIndividualOwners;
 
   return (
     <div className="space-y-6">
@@ -213,6 +223,7 @@ export default function TaxHarvestingView({ isMasked = false }) {
 
           {/* Right: Owner Pills & Refresh */}
           <div className="flex items-center gap-2 flex-wrap">
+            {(!isScopedUser || individualOwners.length > 1) && (
             <div className="bg-slate-950 p-1 rounded-xl border border-slate-800 flex items-center gap-1">
               {/* Individual PAN Selectors */}
               {individualOwners.map((o) => {
@@ -232,20 +243,25 @@ export default function TaxHarvestingView({ isMasked = false }) {
                   </button>
                 );
               })}
-              <div className="h-4 w-px bg-slate-800 mx-0.5" />
-              {/* Secondary Family Overview */}
-              <button
-                onClick={() => setSelectedOwner('ALL')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
-                  selectedOwner === 'ALL'
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-                }`}
-              >
-                <Users className="w-3 h-3" />
-                <span>All Family</span>
-              </button>
+              {!isScopedUser && (
+                <>
+                  <div className="h-4 w-px bg-slate-800 mx-0.5" />
+                  {/* Secondary Family Overview */}
+                  <button
+                    onClick={() => setSelectedOwner('ALL')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
+                      selectedOwner === 'ALL'
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
+                    }`}
+                  >
+                    <Users className="w-3 h-3" />
+                    <span>All Family</span>
+                  </button>
+                </>
+              )}
             </div>
+            )}
 
             <button
               onClick={() => fetchTaxPlan(selectedOwner, true)}

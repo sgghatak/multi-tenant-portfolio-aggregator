@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from modules.config import settings
 from modules.db.engine import create_db_engine
 from modules.db.models import Base
-from modules.models import AggregatedPortfolio, CanonicalHolding, BrokerSource, AssetClass
+from modules.models import AggregatedPortfolio, CanonicalHolding, BrokerSource, AssetClass, SourceStatus
 from modules.auth.registry import get_user_access, register_member, USER_REGISTRY
 from modules.auth.totp import (
     generate_totp_secret,
@@ -208,6 +208,10 @@ def test_rbac_portfolio_filtering():
         total_unrealized_pnl_inr=7000,
         total_pnl_percentage=11.11,
         holdings=[h_primary, h_member2],
+        source_statuses=[
+            SourceStatus(source="ZERODHA", status="connected", is_healthy=True, holdings_count=1),
+            SourceStatus(source="DHAN", status="connected", is_healthy=True, holdings_count=1),
+        ],
         family_summary={"Primary": {"value": 38000}, "Member2": {"value": 32000}},
     )
 
@@ -228,6 +232,7 @@ def test_rbac_portfolio_filtering():
     assert member2_view.total_unrealized_pnl_inr == 4000
     assert "Primary" not in member2_view.family_summary
     assert "Member2" in member2_view.family_summary
+    assert [s.source for s in member2_view.source_statuses] == ["DHAN"]
 
 
 if __name__ == "__main__":

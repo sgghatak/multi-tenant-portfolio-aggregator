@@ -673,6 +673,7 @@ export default function PerformanceView({ isMasked = false }) {
         {/* Row 2 of Filters: Owner Pills + Valuation Scope */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-800/80">
           {/* Owner Filter Pills */}
+          {availableOwners.length > 1 ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mr-1">
               Owner:
@@ -692,6 +693,11 @@ export default function PerformanceView({ isMasked = false }) {
               </button>
             ))}
           </div>
+          ) : (
+            <div className="text-xs font-semibold text-indigo-300">
+              Portfolio: {availableOwners[0] === 'ALL' ? 'All Family' : (availableOwners[0] || 'My Portfolio')}
+            </div>
+          )}
 
           {/* Valuation Scope Selector */}
           <div className="flex flex-wrap items-center gap-2">

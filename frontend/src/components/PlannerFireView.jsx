@@ -1493,6 +1493,7 @@ export default function PlannerFireView({ isMasked = false }) {
             </button>
           </div>
 
+          {availableOwners.length > 1 && (
           <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1 text-xs">
             <User className="w-3.5 h-3.5 text-slate-400" />
             <select
@@ -1508,6 +1509,7 @@ export default function PlannerFireView({ isMasked = false }) {
               ))}
             </select>
           </div>
+          )}
         </div>
       </div>
 

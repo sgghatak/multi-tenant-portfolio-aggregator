@@ -505,8 +505,24 @@ export default function Navbar({
     }
   };
 
-  // Determine health per source
-  const sourcesData = KNOWN_SOURCES.map((name) => {
+  const isAdminOrFull = Boolean(
+    !user ||
+      user.is_platform_admin ||
+      user.role === 'tenant_admin' ||
+      user.role === 'super_admin' ||
+      (Array.isArray(user.allowed_owners) && user.allowed_owners.includes('*'))
+  );
+
+  // Determine health per source (scoped members only see sources present in their holdings)
+  const visibleSourceNames = isAdminOrFull
+    ? KNOWN_SOURCES
+    : KNOWN_SOURCES.filter(
+        (name) =>
+          sourceStatuses?.some((s) => s.source.toUpperCase() === name.toUpperCase()) ||
+          activeSources?.some((s) => String(s).toUpperCase() === name.toUpperCase())
+      );
+
+  const sourcesData = visibleSourceNames.map((name) => {
     const statusObj = sourceStatuses?.find((s) => s.source.toUpperCase() === name.toUpperCase());
     const isExplicitlyActive = activeSources?.includes(name);
 
@@ -598,8 +614,10 @@ export default function Navbar({
                 return (
                   <button
                     key={src.name}
-                    onClick={() => handleBadgeClick(src)}
-                    title={`${src.name}: ${src.message || (isHealthy ? 'Connected' : 'Action Required')} (Click for options)`}
+                    onClick={() => {
+                      if (isAdminOrFull) handleBadgeClick(src);
+                    }}
+                    title={`${src.name}: ${src.message || (isHealthy ? 'Connected' : 'Action Required')}${isAdminOrFull ? ' (Click for options)' : ''}`}
                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-all cursor-pointer ${
                       isHealthy
                         ? 'bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
@@ -654,29 +672,33 @@ export default function Navbar({
               </div>
             )}
 
-            {/* Universal Statement & Tradebook Upload Button */}
-            <button
-              onClick={() => {
-                setUploadCategory('AUTO');
-                setShowUploadModal(true);
-              }}
-              disabled={isRefreshing}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700/80 hover:border-cyan-500/50 shadow-sm transition disabled:opacity-50 cursor-pointer"
-              title="Universal Ingestion: Zerodha Tradebook CSV, Mutual Funds eCAS, NPS, EPF, PPF, SAF & Contract Notes"
-            >
-              <UploadCloud className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Upload Statements</span>
-            </button>
+            {isAdminOrFull && (
+              <>
+                {/* Universal Statement & Tradebook Upload Button */}
+                <button
+                  onClick={() => {
+                    setUploadCategory('AUTO');
+                    setShowUploadModal(true);
+                  }}
+                  disabled={isRefreshing}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700/80 hover:border-cyan-500/50 shadow-sm transition disabled:opacity-50 cursor-pointer"
+                  title="Universal Ingestion: Zerodha Tradebook CSV, Mutual Funds eCAS, NPS, EPF, PPF, SAF & Contract Notes"
+                >
+                  <UploadCloud className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Upload Statements</span>
+                </button>
 
-            {/* Sync Button */}
-            <button
-              onClick={onRefresh}
-              disabled={isRefreshing || isUploading}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/30 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-              <span>{isRefreshing ? 'Syncing...' : 'Sync Brokers'}</span>
-            </button>
+                {/* Sync Button */}
+                <button
+                  onClick={onRefresh}
+                  disabled={isRefreshing || isUploading}
+                  className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/30 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  <span>{isRefreshing ? 'Syncing...' : 'Sync Brokers'}</span>
+                </button>
+              </>
+            )}
 
             {/* Masked / Demo Mode Toggle */}
             <button
@@ -858,18 +880,20 @@ export default function Navbar({
             {/* Authenticated User Badge, Household Settings & Logout */}
             {user && (
               <div className="flex items-center gap-1.5 pl-1.5 border-l border-slate-700/80">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSettingsTab('members');
-                    setShowSettingsModal(true);
-                  }}
-                  title="Household Settings, Brokers, BYOK AI Keys & Invitations"
-                  className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 hover:border-cyan-500/50 transition cursor-pointer"
-                >
-                  <Settings className="w-3.5 h-3.5 text-cyan-400" />
-                  <span className="hidden lg:inline">Settings</span>
-                </button>
+                {isAdminOrFull && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSettingsTab('members');
+                      setShowSettingsModal(true);
+                    }}
+                    title="Household Settings, Brokers, BYOK AI Keys & Invitations"
+                    className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 hover:border-cyan-500/50 transition cursor-pointer"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-cyan-400" />
+                    <span className="hidden lg:inline">Settings</span>
+                  </button>
+                )}
                 <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700/80 text-xs text-slate-200 shadow-sm">
                   {user.picture ? (
                     <img src={user.picture} alt={user.name} className="w-4 h-4 rounded-full shrink-0" />

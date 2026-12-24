@@ -390,6 +390,38 @@ def _get_request_user(authorization: Optional[str] = None) -> Optional[Dict[str,
     return payload
 
 
+def _is_scoped_user(user: Optional[Dict[str, Any]]) -> bool:
+    if not user:
+        return False
+    allowed = user.get("allowed_owners") or ["*"]
+    return "*" not in allowed
+
+
+def _require_full_household_access(authorization: Optional[str] = None) -> Tuple[Optional[Dict[str, Any]], str]:
+    user = _get_request_user(authorization)
+    tid = _get_tenant_id(user)
+    if user and (
+        _is_scoped_user(user)
+        or (not user.get("is_platform_admin") and user.get("role") not in ("tenant_admin", "super_admin"))
+    ):
+        raise HTTPException(status_code=403, detail="Admin or full-household access required.")
+    return user, tid
+
+
+def _ensure_source_access(user: Optional[Dict[str, Any]], tid: str, source_name: str) -> None:
+    if not _is_scoped_user(user):
+        return
+    portfolio = get_or_sync_portfolio(tenant_id=tid, force=False)
+    scoped = filter_portfolio_for_user(portfolio, user.get("allowed_owners", ["*"]))
+    src_upper = source_name.upper()
+    has_src = any(
+        str(getattr(h.source, "value", h.source)).upper() == src_upper
+        for h in scoped.holdings
+    )
+    if not has_src:
+        raise HTTPException(status_code=403, detail=f"Access denied to {source_name} details.")
+
+
 @app.get("/api/auth/config")
 def get_auth_config():
     """Return public auth config needed by frontend (Google Client ID)."""
@@ -597,8 +629,7 @@ def _refresh_live_market_sources(tenant_id: Optional[str] = None) -> None:
 def refresh_portfolio(authorization: Optional[str] = Header(None)):
     """Force an active resync across all broker accounts and live market quotes (scoped by tenant & user RBAC)."""
     try:
-        user = _get_request_user(authorization)
-        tid = _get_tenant_id(user)
+        user, tid = _require_full_household_access(authorization)
         _refresh_live_market_sources(tenant_id=tid)
         portfolio = get_or_sync_portfolio(tenant_id=tid, force=True)
         if user:
@@ -647,11 +678,20 @@ def get_tax_harvesting_summary(
         if user:
             portfolio = filter_portfolio_for_user(portfolio, user.get("allowed_owners", ["*"]))
 
+        eff_owner = owner
+        if _is_scoped_user(user):
+            allowed = user.get("allowed_owners") or []
+            allowed_l = {o.lower(): o for o in allowed}
+            if not eff_owner or eff_owner.upper() == "ALL" or eff_owner.lower() not in allowed_l:
+                eff_owner = allowed[0] if len(allowed) == 1 else "ALL"
+            else:
+                eff_owner = allowed_l[eff_owner.lower()]
+
         member_aliases = {m["display_name"]: m.get("match_aliases", []) for m in get_tenant_members(tid)}
         from modules.tax_planner import compute_tax_harvesting_plan
         plan = compute_tax_harvesting_plan(
             portfolio,
-            owner_filter=owner,
+            owner_filter=eff_owner,
             fy=fy,
             tenant_id=tid,
             member_aliases=member_aliases or None,
@@ -672,6 +712,20 @@ def get_holding_transactions_endpoint(
     try:
         user = _get_request_user(authorization)
         tid = _get_tenant_id(user)
+        if _is_scoped_user(user):
+            scoped_p = filter_portfolio_for_user(get_or_sync_portfolio(tenant_id=tid), user.get("allowed_owners", ["*"]))
+            id_up = (identifier or "").strip().upper()
+            matched_scoped = any(
+                id_up in {
+                    str(h.holding_id or "").upper(),
+                    str(h.symbol or "").upper(),
+                    str(h.isin or "").upper(),
+                    str(h.name or "").upper(),
+                }
+                for h in scoped_p.holdings
+            )
+            if not matched_scoped:
+                raise HTTPException(status_code=403, detail="Access denied to holding transactions.")
         rt = _get_tenant_entry(tid).runtime
 
         if "PAASA" in identifier.upper() or "PAISA" in identifier.upper():
@@ -1024,8 +1078,7 @@ class KiteTokenRequest(BaseModel):
 
 @app.get("/api/kite/login-url")
 def get_kite_login_url(authorization: Optional[str] = Header(None)):
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     kite_conn = _get_tenant_entry(tid).runtime.kite
     if not kite_conn or not kite_conn.is_configured():
         raise HTTPException(status_code=400, detail="Zerodha Kite API credentials not configured for this household")
@@ -1034,8 +1087,7 @@ def get_kite_login_url(authorization: Optional[str] = Header(None)):
 
 @app.get("/api/kite/token-status")
 def get_kite_token_status(authorization: Optional[str] = Header(None)):
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     kite_conn = _get_tenant_entry(tid).runtime.kite
     if not kite_conn:
         raise HTTPException(status_code=400, detail="Zerodha Kite connector not initialized")
@@ -1053,8 +1105,7 @@ def get_kite_token_status(authorization: Optional[str] = Header(None)):
 
 @app.post("/api/kite/renew")
 def renew_kite_token(authorization: Optional[str] = Header(None)):
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     kite_conn = _get_tenant_entry(tid).runtime.kite
     if not kite_conn:
         raise HTTPException(status_code=400, detail="Zerodha Kite connector not initialized")
@@ -1073,8 +1124,7 @@ def renew_kite_token(authorization: Optional[str] = Header(None)):
 
 @app.post("/api/kite/token")
 def set_kite_token(req: KiteTokenRequest, authorization: Optional[str] = Header(None)):
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     kite_conn = _get_tenant_entry(tid).runtime.kite
     if not kite_conn:
         raise HTTPException(status_code=400, detail="Zerodha Kite connector not initialized")
@@ -1098,8 +1148,7 @@ class DhanTokenRequest(BaseModel):
 
 @app.get("/api/dhan/token-status")
 def get_dhan_token_status(authorization: Optional[str] = Header(None)):
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     dhan_conn = _get_tenant_entry(tid).runtime.dhan
     if not dhan_conn:
         raise HTTPException(status_code=400, detail="Dhan connector not initialized")
@@ -1128,8 +1177,7 @@ def get_dhan_token_status(authorization: Optional[str] = Header(None)):
 
 @app.post("/api/dhan/token")
 def set_dhan_token(req: DhanTokenRequest, authorization: Optional[str] = Header(None)):
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     rt = _get_tenant_entry(tid).runtime
     dhan_conn = rt.dhan
     if not dhan_conn:
@@ -1150,8 +1198,7 @@ def set_dhan_token(req: DhanTokenRequest, authorization: Optional[str] = Header(
 
 @app.post("/api/dhan/renew")
 def renew_dhan_token(owner: Optional[str] = None, authorization: Optional[str] = Header(None)):
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     dhan_conn = _get_tenant_entry(tid).runtime.dhan
     if not dhan_conn:
         raise HTTPException(status_code=400, detail="Dhan connector not initialized")
@@ -1182,8 +1229,7 @@ def sync_dhan_trades(owner: Optional[str] = None, authorization: Optional[str] =
     Dynamically fetches latest executed trades from DhanHQ API across configured accounts.
     Invalidates in-memory tradebook caches and updates holding-level trade ledgers.
     """
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     dhan_conn = _get_tenant_entry(tid).runtime.dhan
     if not dhan_conn:
         raise HTTPException(status_code=400, detail="Dhan connector not initialized")
@@ -1219,8 +1265,7 @@ async def upload_statement(
     Universal Statement & Tradebook Ingestion Endpoint (per-tenant DATA_DIR storage).
     """
     try:
-        user = _get_request_user(authorization)
-        tid = _get_tenant_id(user)
+        user, tid = _require_full_household_access(authorization)
         rt = _get_tenant_entry(tid).runtime
         paths = resolve_tenant_storage_paths(tid)
 
@@ -1888,6 +1933,7 @@ def get_insurance_details_api(authorization: Optional[str] = Header(None)):
     """Retrieve dynamic life insurance configuration and accrual."""
     user = _get_request_user(authorization)
     tid = _get_tenant_id(user)
+    _ensure_source_access(user, tid, "INSURANCE")
     details = _get_tenant_entry(tid).runtime.insurance.get_details(force_reload=True)
     if not details:
         raise HTTPException(status_code=404, detail="No Insurance configuration found.")
@@ -1897,8 +1943,7 @@ def get_insurance_details_api(authorization: Optional[str] = Header(None)):
 @app.post("/api/insurance/update")
 def update_insurance_api(req: Dict[str, Any], authorization: Optional[str] = Header(None)):
     """Update insurance valuation, rate, and metadata."""
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     rt = _get_tenant_entry(tid).runtime
     new_amt = float(req.get("amount", 1088564.0))
     rate = float(req.get("annual_rate", 6.0))
@@ -1926,6 +1971,7 @@ def get_cash_details_api(authorization: Optional[str] = Header(None)):
     """Retrieve dynamic cash & savings configuration and accrual."""
     user = _get_request_user(authorization)
     tid = _get_tenant_id(user)
+    _ensure_source_access(user, tid, "CASH")
     details = _get_tenant_entry(tid).runtime.cash.get_details(force_reload=True)
     if not details:
         raise HTTPException(status_code=404, detail="No Cash configuration found.")
@@ -1935,8 +1981,7 @@ def get_cash_details_api(authorization: Optional[str] = Header(None)):
 @app.post("/api/cash/update")
 def update_cash_api(req: Dict[str, Any], authorization: Optional[str] = Header(None)):
     """Update cash balance, interest rate, and metadata."""
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     rt = _get_tenant_entry(tid).runtime
     new_amt = float(req.get("amount", 1200000.0))
     rate = float(req.get("annual_rate", 2.5))
@@ -1964,6 +2009,7 @@ def get_gratuity_details_api(authorization: Optional[str] = Header(None)):
     """Retrieve statutory gratuity details and formula."""
     user = _get_request_user(authorization)
     tid = _get_tenant_id(user)
+    _ensure_source_access(user, tid, "GRATUITY")
     details = _get_tenant_entry(tid).runtime.gratuity.get_details()
     if not details:
         raise HTTPException(status_code=404, detail="No Gratuity configuration found.")
@@ -1973,8 +2019,7 @@ def get_gratuity_details_api(authorization: Optional[str] = Header(None)):
 @app.post("/api/gratuity/update")
 def update_gratuity_api(req: Dict[str, Any], authorization: Optional[str] = Header(None)):
     """Update gratuity entitlement valuation."""
-    user = _get_request_user(authorization)
-    tid = _get_tenant_id(user)
+    user, tid = _require_full_household_access(authorization)
     rt = _get_tenant_entry(tid).runtime
     new_val = float(req.get("amount", 2000000.0))
     if new_val < 0:
@@ -1997,6 +2042,7 @@ def get_ppf_details_api(account: Optional[str] = None, authorization: Optional[s
     """Retrieve detailed 20-year annual and passbook breakdown of PPF corpus."""
     user = _get_request_user(authorization)
     tid = _get_tenant_id(user)
+    _ensure_source_access(user, tid, "PPF")
     details = _get_tenant_entry(tid).runtime.ppf.get_details(identifier=account, force_reload=True)
     if not details:
         raise HTTPException(status_code=404, detail="No PPF statement data found.")
@@ -2007,6 +2053,7 @@ def get_superannuation_details_api(authorization: Optional[str] = Header(None)):
     """Retrieve detailed 24-year annual and monthly breakdown of Superannuation corpus."""
     user = _get_request_user(authorization)
     tid = _get_tenant_id(user)
+    _ensure_source_access(user, tid, "SUPERANNUATION")
     details = _get_tenant_entry(tid).runtime.saf.get_details()
     if not details:
         raise HTTPException(status_code=404, detail="No Superannuation statement data found.")
@@ -2017,6 +2064,7 @@ def get_epf_details_api(authorization: Optional[str] = Header(None)):
     """Retrieve detailed 24-year annual and monthly breakdown of EPF corpus."""
     user = _get_request_user(authorization)
     tid = _get_tenant_id(user)
+    _ensure_source_access(user, tid, "EPF")
     details = _get_tenant_entry(tid).runtime.epf.get_details()
     if not details:
         raise HTTPException(status_code=404, detail="No EPF statement data found.")
@@ -2028,6 +2076,7 @@ def get_indmoney_details_api(authorization: Optional[str] = Header(None)):
     """Retrieve summary metadata, wallet cash, and portfolio details for INDmoney."""
     user = _get_request_user(authorization)
     tid = _get_tenant_id(user)
+    _ensure_source_access(user, tid, "INDMONEY")
     details = _get_tenant_entry(tid).runtime.indmoney.get_details()
     if not details:
         raise HTTPException(status_code=404, detail="No INDmoney data found.")
@@ -2038,8 +2087,7 @@ def get_indmoney_details_api(authorization: Optional[str] = Header(None)):
 def update_indmoney_summary_api(payload: Dict[str, Any], authorization: Optional[str] = Header(None)):
     """Update INDmoney summary JSON and trigger portfolio resync."""
     try:
-        user = _get_request_user(authorization)
-        tid = _get_tenant_id(user)
+        user, tid = _require_full_household_access(authorization)
         rt = _get_tenant_entry(tid).runtime
         res = rt.indmoney.update_summary_json(payload)
         get_or_sync_portfolio(tenant_id=tid, force=True)
@@ -2053,8 +2101,7 @@ def update_indmoney_summary_api(payload: Dict[str, Any], authorization: Optional
 async def upload_indmoney_file(file: UploadFile = File(...), authorization: Optional[str] = Header(None)):
     """Upload an INDmoney summary JSON or order book Excel (.xls / .xlsx) and refresh."""
     try:
-        user = _get_request_user(authorization)
-        tid = _get_tenant_id(user)
+        user, tid = _require_full_household_access(authorization)
         rt = _get_tenant_entry(tid).runtime
         paths = resolve_tenant_storage_paths(tid)
         save_dir = paths["indmoney"]
@@ -2102,6 +2149,7 @@ def get_paasa_details_api(force: bool = False, authorization: Optional[str] = He
     """Retrieve summary metadata, cash, and portfolio details for Paasa (IBKR)."""
     user = _get_request_user(authorization)
     tid = _get_tenant_id(user)
+    _ensure_source_access(user, tid, "PAASA")
     details = _get_tenant_entry(tid).runtime.paasa.get_details(force_reload=force)
     if not details:
         raise HTTPException(status_code=404, detail="No Paasa/IBKR data found.")
@@ -2112,8 +2160,7 @@ def get_paasa_details_api(force: bool = False, authorization: Optional[str] = He
 def sync_paasa_endpoint(force: bool = True, authorization: Optional[str] = Header(None)):
     """Explicitly trigger live sync for Paasa (IBKR Flex) and refresh quotes and portfolio cache."""
     try:
-        user = _get_request_user(authorization)
-        tid = _get_tenant_id(user)
+        user, tid = _require_full_household_access(authorization)
         rt = _get_tenant_entry(tid).runtime
         rt.paasa.sync_flex_statement(force=force)
         details = rt.paasa.get_details(force_reload=True)
@@ -2658,11 +2705,34 @@ def get_tenant_context_api(authorization: Optional[str] = Header(None)):
     """Return current household context: summary, portfolio members, masked broker connections, and AI status."""
     user = _require_authenticated_user(authorization)
     tid = _get_tenant_id(user)
+    all_members = get_tenant_members(tid)
+    summary = get_tenant_summary(tid)
+    ai_cfg = get_tenant_ai_config(tid, include_secrets=False)
+    if _is_scoped_user(user):
+        allowed_set = {o.lower().strip() for o in (user.get("allowed_owners") or [])}
+        filtered_members = [m for m in all_members if (m.get("display_name") or "").lower().strip() in allowed_set]
+        if summary and isinstance(summary.get("members"), list):
+            summary = {
+                **summary,
+                "members": [m for m in summary["members"] if (m.get("display_name") or "").lower().strip() in allowed_set],
+            }
+        return {
+            "tenant": summary,
+            "members": filtered_members,
+            "connections": [],
+            "ai_config": {
+                "preferred_provider": ai_cfg.get("preferred_provider", "auto"),
+                "gemini_model": ai_cfg.get("gemini_model"),
+                "groq_model": ai_cfg.get("groq_model"),
+                "has_gemini_key": bool(ai_cfg.get("has_gemini_key")),
+                "has_groq_key": bool(ai_cfg.get("has_groq_key")),
+            },
+        }
     return {
-        "tenant": get_tenant_summary(tid),
-        "members": get_tenant_members(tid),
+        "tenant": summary,
+        "members": all_members,
         "connections": get_tenant_connections(tid, include_secrets=False),
-        "ai_config": get_tenant_ai_config(tid, include_secrets=False),
+        "ai_config": ai_cfg,
     }
 
 
@@ -2670,7 +2740,11 @@ def get_tenant_context_api(authorization: Optional[str] = Header(None)):
 def list_tenant_members_api(authorization: Optional[str] = Header(None)):
     user = _require_authenticated_user(authorization)
     tid = _get_tenant_id(user)
-    return {"members": get_tenant_members(tid)}
+    all_members = get_tenant_members(tid)
+    if _is_scoped_user(user):
+        allowed_set = {o.lower().strip() for o in (user.get("allowed_owners") or [])}
+        return {"members": [m for m in all_members if (m.get("display_name") or "").lower().strip() in allowed_set]}
+    return {"members": all_members}
 
 
 @app.post("/api/tenant/members")

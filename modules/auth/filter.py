@@ -37,8 +37,13 @@ def filter_portfolio_for_user(portfolio: AggregatedPortfolio, allowed_owners: Li
             if member_name.lower().strip() in allowed_set:
                 scoped_family_summary[member_name] = summary_data
 
-    # Filter active sources to only those present in the member's holdings
+    # Filter active sources and source_statuses to only those present in the member's holdings
     member_sources = list({h.source for h in filtered_holdings})
+    allowed_src_keys = {str(getattr(s, "value", s)).upper() for s in member_sources}
+    filtered_source_statuses = [
+        st for st in (portfolio.source_statuses or [])
+        if str(getattr(st, "source", st.get("source") if isinstance(st, dict) else "")).upper() in allowed_src_keys
+    ]
 
     # Return a cloned, filtered AggregatedPortfolio
     return AggregatedPortfolio(
@@ -49,7 +54,7 @@ def filter_portfolio_for_user(portfolio: AggregatedPortfolio, allowed_owners: Li
         total_pnl_percentage=round(pnl_pct, 2),
         portfolio_xirr_percentage=None,  # Or member-level XIRR if computed
         active_sources=member_sources,
-        source_statuses=portfolio.source_statuses,
+        source_statuses=filtered_source_statuses,
         holdings=filtered_holdings,
         family_summary=scoped_family_summary,
     )

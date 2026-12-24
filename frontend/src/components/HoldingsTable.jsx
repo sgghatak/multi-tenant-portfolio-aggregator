@@ -200,7 +200,7 @@ export const maskSymbol = (sym, isMasked) => {
 
 
 function IndmoneyAccordionView({ holding, currentTxnData, formatCurrency, onPortfolioUpdate, isMasked = false }) {
-  const { authFetch } = useAuth();
+  const { authFetch, user } = useAuth();
   const { defaultOwner, maskMemberName: maskMember } = useTenant();
   const ind = currentTxnData?.indmoney_details || {};
   const [showUpdateModal, setShowUpdateModal] = useState(false);
@@ -2541,11 +2541,18 @@ export default function HoldingsTable({ holdings = [], familySummary = null, onP
         order.push(o);
       }
     });
-    return order.map((k, idx) => ({
+    const allowedOwners = user?.allowed_owners || ['*'];
+    const isScopedUser = Boolean(user && !allowedOwners.includes('*'));
+    const allowedSet = new Set(allowedOwners.map((o) => String(o).toLowerCase().trim()));
+    const visibleKeys = isScopedUser
+      ? order.filter((k) => allowedSet.has(String(k).toLowerCase().trim()))
+      : order;
+
+    return visibleKeys.map((k, idx) => ({
       ...byId.get(k),
       badgeClass: MEMBER_BADGE_CLASSES[idx % MEMBER_BADGE_CLASSES.length],
     }));
-  }, [members, familySummary, holdings, defaultOwner]);
+  }, [members, familySummary, holdings, defaultOwner, user]);
 
   const getMemberMeta = (ownerName) => {
     const resolved = ownerName || defaultOwner || 'Primary';
@@ -3241,9 +3248,14 @@ export default function HoldingsTable({ holdings = [], familySummary = null, onP
     );
   };
 
+  const isSingleScopedMember = Boolean(
+    user && !(user.allowed_owners || ['*']).includes('*') && dynamicMembers.length <= 1
+  );
+
   return (
     <div className="bg-slate-900/80 border border-slate-800 rounded-xl shadow-lg overflow-hidden flex flex-col">
       {/* Top-Level Family Member Switcher Pill Bar */}
+      {!isSingleScopedMember && (
       <div className="px-4 sm:px-5 py-3 border-b border-slate-800 bg-slate-950/70 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1 flex items-center gap-1">
@@ -3304,6 +3316,7 @@ export default function HoldingsTable({ holdings = [], familySummary = null, onP
           </div>
         )}
       </div>
+      )}
 
       {/* Table Header Controls */}
       <div className="p-4 sm:p-5 border-b border-slate-800 flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4">
@@ -3440,7 +3453,9 @@ export default function HoldingsTable({ holdings = [], familySummary = null, onP
               </span>
               <span className="text-slate-500">•</span>
               <span className="text-slate-300 font-medium">
-                {selectedFamilyMember === 'ALL' ? 'All Family' : maskMemberName(selectedFamilyMember, isMasked)}
+                {selectedFamilyMember === 'ALL'
+                  ? (isSingleScopedMember ? maskMemberName(dynamicMembers[0]?.label || user?.name || 'My Portfolio', isMasked) : 'All Family')
+                  : maskMemberName(selectedFamilyMember, isMasked)}
               </span>
             </div>
             <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-900/90 text-indigo-300 border border-slate-700/80 font-mono">

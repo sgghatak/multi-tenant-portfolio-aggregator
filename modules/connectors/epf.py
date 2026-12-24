@@ -164,6 +164,25 @@ class EPFConnector(BaseBrokerConnector):
                 m_rate = re.search(r"Interest rate.*?@\s*([0-9.]+)\s*%", full_text, re.IGNORECASE)
                 int_rate = float(m_rate.group(1)) if m_rate else EPF_RATES_FALLBACK.get(fy_label)
 
+                # Capture carried-forward opening balance from the earliest annual statement
+                if not yearly_records:
+                    m_opn = re.search(
+                        r"OPN\s*-\s*BAL\s+([0-9,]+\.[0-9]{2})\s+([0-9,]+\.[0-9]{2})\s+([0-9,]+\.[0-9]{2})",
+                        p1,
+                    )
+                    if m_opn:
+                        op_mem = float(m_opn.group(1).replace(",", ""))
+                        op_vpf = float(m_opn.group(2).replace(",", ""))
+                        op_comp = float(m_opn.group(3).replace(",", ""))
+                        op_tot = op_mem + op_vpf + op_comp
+                        if op_tot > 0:
+                            total_member += op_mem
+                            total_vpf += op_vpf
+                            total_company += op_comp
+                            monthly_cashflows.append((date(y1, 4, 1), -op_tot))
+                            if (op_mem + op_vpf) > 0:
+                                member_only_cashflows.append((date(y1, 4, 1), -(op_mem + op_vpf)))
+
                 m_curr = re.search(r"Curr\s*-\s*Yr.*", p1)
                 nums = [float(x.replace(",", "")) for x in re.findall(r"[0-9,]+\.[0-9]{2}", m_curr.group(0))] if m_curr else []
 
@@ -241,12 +260,16 @@ class EPFConnector(BaseBrokerConnector):
             except Exception as e:
                 logger.error(f"[EPF] Error reading {f.name}: {e}")
 
-        # Current FY monthly statements
-        monthly_dir = PF_DIR / "2026-2027"
+        # Current FY monthly statements (discover latest YYYY-YYYY directory under self.pf_dir)
+        fy_subdirs = sorted(
+            [d for d in self.pf_dir.iterdir() if d.is_dir() and re.fullmatch(r"\d{4}-\d{4}", d.name)],
+            key=lambda d: d.name,
+        )
+        monthly_dir = fy_subdirs[-1] if fy_subdirs else (self.pf_dir / "2026-2027")
         monthly_files = sorted(list(monthly_dir.glob("*.pdf")), key=_month_sort_key) if monthly_dir.exists() else []
 
-        final_closing_val = 5138848.0
-        final_as_of_date = "31-Oct-2026"
+        final_closing_val = float(yearly_records[-1]["closing_balance"]) if yearly_records else 0.0
+        final_as_of_date = str(yearly_records[-1]["closing_date"]) if yearly_records else str(date.today())
         current_fy_monthly_breakdown = []
 
         if monthly_files:

@@ -433,49 +433,56 @@ class DhanConnector(BaseBrokerConnector):
                     else:
                         db_overrides_by_owner_sym[(str(ov.get("owner") or "").lower(), sym_k)] = entry
 
-        if not self.tenant_id:
-            tsv_path = Path(__file__).resolve().parent.parent.parent / "data" / "tradebooks" / "consolidated_trades_master.tsv"
-            if tsv_path.exists():
-                acc_tc = defaultdict(lambda: {"qty": 0.0, "cost": 0.0})
-                with open(tsv_path, "r", encoding="utf-8") as f:
-                    for r in csv.DictReader(f, delimiter="\t"):
-                        sym_k = r.get("symbol", "").strip().upper()
-                        if sym_k in ('BHINVIT', 'BHINVIT-IV', 'INDUSINVIT', 'INDUS', 'INE0NHL23019'):
-                            sym_k = 'INDUSINVIT'
-                        q = float(r.get("quantity") or 0.0)
-                        amt = float(r.get("amount") or 0.0)
-                        tt = r.get("type", "BUY").upper()
-                        if tt == "BUY":
-                            acc_tc[sym_k]["qty"] += q
-                            acc_tc[sym_k]["cost"] += amt
-                        elif tt == "SELL":
-                            acc_tc[sym_k]["qty"] -= q
-                            acc_tc[sym_k]["cost"] -= amt
-                for sym_k, d in acc_tc.items():
-                    if d["qty"] > 0 and d["cost"] > 0:
-                        transfer_costs[sym_k] = {
-                            "net_qty": d["qty"],
-                            "total_cost": d["cost"],
-                            "avg_price": d["cost"] / d["qty"],
-                        }
+        tsv_path = (
+            settings.get_tenant_dir(self.tenant_id, "tradebooks") / "consolidated_trades_master.tsv"
+            if self.tenant_id
+            else (Path(__file__).resolve().parent.parent.parent / "data" / "tradebooks" / "consolidated_trades_master.tsv")
+        )
+        if tsv_path.exists():
+            acc_tc = defaultdict(lambda: {"qty": 0.0, "cost": 0.0})
+            with open(tsv_path, "r", encoding="utf-8") as f:
+                for r in csv.DictReader(f, delimiter="\t"):
+                    sym_k = r.get("symbol", "").strip().upper()
+                    if sym_k in ('BHINVIT', 'BHINVIT-IV', 'INDUSINVIT', 'INDUS', 'INE0NHL23019'):
+                        sym_k = 'INDUSINVIT'
+                    q = float(r.get("quantity") or 0.0)
+                    amt = float(r.get("amount") or 0.0)
+                    tt = r.get("type", "BUY").upper()
+                    if tt == "BUY":
+                        acc_tc[sym_k]["qty"] += q
+                        acc_tc[sym_k]["cost"] += amt
+                    elif tt == "SELL":
+                        acc_tc[sym_k]["qty"] -= q
+                        acc_tc[sym_k]["cost"] -= amt
+            for sym_k, d in acc_tc.items():
+                if d["qty"] > 0 and d["cost"] > 0:
+                    transfer_costs[sym_k] = {
+                        "net_qty": d["qty"],
+                        "total_cost": d["cost"],
+                        "avg_price": d["cost"] / d["qty"],
+                    }
 
-            sgb_tsv = Path(__file__).resolve().parent.parent.parent / "data" / "sgb_transactions_master.tsv"
-            if sgb_tsv.exists() and not sgb_summary:
-                try:
-                    with open(sgb_tsv, "r", encoding="utf-8") as sf:
-                        for r in csv.DictReader(sf, delimiter="\t"):
-                            s_key = r.get("SYMBOL", "").replace(".NS", "").strip().upper()
-                            q_val = float(r.get("Unit", "1").strip() or 1.0)
-                            a_str = r.get("Amount", "0").replace("₹", "").replace(",", "").strip()
-                            a_val = float(a_str or 0.0)
-                            if s_key not in sgb_summary:
-                                sgb_summary[s_key] = {"total_units": 0.0, "total_cost": 0.0}
-                            sgb_summary[s_key]["total_units"] += q_val
-                            sgb_summary[s_key]["total_cost"] += a_val
-                    for k, v in sgb_summary.items():
-                        v["avg_price"] = (v["total_cost"] / v["total_units"]) if v["total_units"] > 0 else 0.0
-                except Exception as se:
-                    logger.warning(f"[Dhan] Error reading SGB master TSV: {se}")
+        sgb_tsv = (
+            settings.get_tenant_dir(self.tenant_id) / "sgb_transactions_master.tsv"
+            if self.tenant_id
+            else (Path(__file__).resolve().parent.parent.parent / "data" / "sgb_transactions_master.tsv")
+        )
+        if sgb_tsv.exists() and not sgb_summary:
+            try:
+                with open(sgb_tsv, "r", encoding="utf-8") as sf:
+                    for r in csv.DictReader(sf, delimiter="\t"):
+                        s_key = r.get("SYMBOL", "").replace(".NS", "").strip().upper()
+                        q_val = float(r.get("Unit", "1").strip() or 1.0)
+                        a_str = r.get("Amount", "0").replace("₹", "").replace(",", "").strip()
+                        a_val = float(a_str or 0.0)
+                        if s_key not in sgb_summary:
+                            sgb_summary[s_key] = {"total_units": 0.0, "total_cost": 0.0}
+                        sgb_summary[s_key]["total_units"] += q_val
+                        sgb_summary[s_key]["total_cost"] += a_val
+                for k, v in sgb_summary.items():
+                    v["avg_price"] = (v["total_cost"] / v["total_units"]) if v["total_units"] > 0 else 0.0
+            except Exception as se:
+                logger.warning(f"[Dhan] Error reading SGB master TSV: {se}")
 
         def _adjust_holding_costs(h: CanonicalHolding) -> CanonicalHolding:
             clean_s = h.symbol.replace("-GB", "").replace(".NS", "").strip().upper()

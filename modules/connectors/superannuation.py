@@ -216,8 +216,12 @@ class SuperannuationConnector(BaseBrokerConnector):
             except Exception as e:
                 logger.error(f"[Superannuation] Error parsing {f.name}: {e}")
 
-        # Current FY 2026-27 monthly ledger
-        monthly_dir = SAF_DIR / "2026-2027"
+        # Current FY monthly ledger (discover latest YYYY-YYYY directory under self.saf_dir)
+        fy_subdirs = sorted(
+            [d for d in self.saf_dir.iterdir() if d.is_dir() and re.fullmatch(r"\d{4}-\d{4}", d.name)],
+            key=lambda d: d.name,
+        )
+        monthly_dir = fy_subdirs[-1] if fy_subdirs else (self.saf_dir / "2026-2027")
         monthly_files = sorted(list(monthly_dir.glob("*.pdf")), key=_month_sort_key) if monthly_dir.exists() else []
 
         final_closing_val = yearly_records[-1]['closing_balance'] if yearly_records else 0.0

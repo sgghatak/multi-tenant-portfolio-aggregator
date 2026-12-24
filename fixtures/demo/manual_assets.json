@@ -1,0 +1,44 @@
+[
+  {
+    "member": "Alex",
+    "source_type": "CASH",
+    "label": "Demo High-Yield Savings",
+    "payload": {
+      "owner": "Alex",
+      "baseline_amount": 450000.0,
+      "invested_amount": 450000.0,
+      "annual_rate": 3.5,
+      "baseline_date": "2026-01-01"
+    }
+  },
+  {
+    "member": "Alex",
+    "source_type": "GRATUITY",
+    "label": "Demo Employer Gratuity",
+    "payload": {
+      "owner": "Alex",
+      "holding_id": "GRATUITY:DEMO:001",
+      "name": "Statutory Gratuity Benefit",
+      "organization": "Example Corp",
+      "employee_no": "DEMO-001",
+      "doj": "2018-06-01",
+      "current_value": 320000.0,
+      "invested_value": 320000.0
+    }
+  },
+  {
+    "member": "Sam",
+    "source_type": "INSURANCE",
+    "label": "Demo Endowment Policy",
+    "payload": {
+      "owner": "Sam",
+      "holding_id": "INSURANCE:DEMO:001",
+      "name": "Sample Guaranteed Savings Policy",
+      "provider": "Example Life Insurance",
+      "baseline_amount": 210000.0,
+      "invested_amount": 180000.0,
+      "annual_rate": 6.0,
+      "baseline_date": "2026-01-01"
+    }
+  }
+]

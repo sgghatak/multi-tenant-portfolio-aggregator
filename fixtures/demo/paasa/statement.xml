@@ -1,0 +1,15 @@
+<FlexQueryResponse queryName="Synthetic Demo Flex" type="AF">
+  <FlexStatements count="1">
+    <FlexStatement accountId="U00000001" fromDate="20260101" toDate="20261201" period="Last365CalendarDays">
+      <OpenPositions>
+        <OpenPosition symbol="CSPX" description="ISHARES CORE S&amp;P 500 UCITS ETF" isin="IE00B5BMR087" position="8" markPrice="580.0" costBasisPrice="510.0" assetCategory="STK" />
+      </OpenPositions>
+      <Trades>
+        <Trade transactionID="DEMO-IBKR-001" symbol="CSPX" currency="USD" buySell="BUY" quantity="8" tradePrice="510.0" dateTime="20260115;100000" />
+      </Trades>
+      <CashReport>
+        <CashReportCurrency currency="USD" endingCash="120.00" />
+      </CashReport>
+    </FlexStatement>
+  </FlexStatements>
+</FlexQueryResponse>

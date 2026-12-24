@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+
+# Environment and sensitive keys
+.env
+.env.*
+!.env.example
+!.env.sample
+secrets/
+*.pem
+*.key
+*.token
+credentials.json
+token.json
+
+# External multi-tenant data directory & local runtime data
+tenant_data/
+data/*
+!data/.gitkeep
+
+# Compiled frontend build artifacts (built cleanly in Docker / CI / DevVM)
+frontend/node_modules/
+frontend/dist/
+
+# Financial statements and generic binary files outside synthetic fixtures
+*.xlsx
+*.xls
+*.pdf
+!fixtures/demo/**
+
+# SQLite and local database
+*.db
+*.db-wal
+*.db-shm
+
+# Logs and debug
+logs/
+*.log
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

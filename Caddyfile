@@ -1,0 +1,33 @@
+{$APP_DOMAIN:localhost} {
+    # Block public access to API documentation and OpenAPI schemas
+    @blocked path /docs* /redoc* /openapi.json*
+    respond @blocked "Not Found" 404
+
+    # Automatic HTTPS managed by Caddy via Let's Encrypt / ZeroSSL
+    reverse_proxy app:8000 {
+        header_up Host {host}
+        header_up X-Real-IP {remote_host}
+        header_up X-Forwarded-For {remote_host}
+        header_up X-Forwarded-Proto {scheme}
+    }
+
+    # Enable modern compression
+    encode zstd gzip
+
+    # Set security headers
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Content-Security-Policy "frame-ancestors 'self'"
+        Referrer-Policy "strict-origin-when-cross-origin"
+    }
+
+    # Access logging
+    log {
+        output file /var/log/caddy/access.log {
+            roll_size 10mb
+            roll_keep 5
+        }
+    }
+}

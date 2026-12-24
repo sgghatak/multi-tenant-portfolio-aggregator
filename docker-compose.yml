@@ -1,0 +1,68 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: portfolio-aggregator-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: ${DATA_DIR:-/app/data}
+    volumes:
+      - ${HOST_DATA_DIR:-./data}:/app/data
+      - ./scripts:/app/scripts
+      - ./modules:/app/modules
+    networks:
+      - portfolio-network
+    ports:
+      - "8000:8000"
+
+  # Optional PostgreSQL 18 service for fresh deployments (enable with: docker compose --profile with-postgres up -d)
+  # Existing hosts with an external PostgreSQL 18 server should simply set DATABASE_URL in .env.
+  postgres:
+    image: postgres:18-alpine
+    container_name: portfolio-aggregator-postgres
+    profiles:
+      - with-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-portfolio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-portfolio_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-portfolio_aggregator}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-portfolio} -d ${POSTGRES_DB:-portfolio_aggregator}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - portfolio-network
+
+  caddy:
+    image: caddy:latest
+    container_name: portfolio-aggregator-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - caddy_logs:/var/log/caddy
+    depends_on:
+      - app
+    networks:
+      - portfolio-network
+
+networks:
+  portfolio-network:
+    driver: bridge
+
+volumes:
+  caddy_data:
+  caddy_config:
+  caddy_logs:
+  postgres_data:

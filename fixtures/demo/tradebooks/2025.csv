@@ -1,0 +1,4 @@
+symbol,isin,trade_date,exchange,segment,series,trade_type,auction,quantity,price,trade_id,order_id,order_execution_time
+INFY,INE009A01021,2025-02-14,NSE,EQ,EQ,buy,false,50,1850.00,9000001,8000001,2025-02-14T10:15:00
+TCS,INE467B01029,2025-04-10,NSE,EQ,EQ,buy,false,25,3820.00,9000002,8000002,2025-04-10T11:30:00
+GOLDBEES,INF204KB17I5,2025-07-22,NSE,EQ,EQ,buy,false,1000,62.50,9000003,8000003,2025-07-22T14:05:00

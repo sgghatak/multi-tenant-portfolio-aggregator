@@ -1,0 +1,46 @@
+{
+  "account_info": {
+    "account_no": "DEMO001",
+    "broker": "Alpaca Securities LLC (Synthetic Demo)"
+  },
+  "user_wallet_balance": {
+    "available_balance": 250.0,
+    "currency": "USD"
+  },
+  "demat_summary": {
+    "asset_summary": {
+      "scrip_details": [
+        {
+          "metadata": {
+            "symbol": "VOO",
+            "name": "Vanguard S&P 500 ETF",
+            "isin": "US9229083632",
+            "entity_type": "ETF",
+            "sector": "US Broad Market ETF",
+            "live_price": 515.0
+          },
+          "holdings": {
+            "quantity": 10.0,
+            "avg_price": 450.0,
+            "invested_amount": 4500.0
+          }
+        },
+        {
+          "metadata": {
+            "symbol": "QQQM",
+            "name": "Invesco NASDAQ 100 ETF",
+            "isin": "US46138G6492",
+            "entity_type": "ETF",
+            "sector": "US Growth ETF",
+            "live_price": 210.0
+          },
+          "holdings": {
+            "quantity": 15.0,
+            "avg_price": 180.0,
+            "invested_amount": 2700.0
+          }
+        }
+      ]
+    }
+  }
+}

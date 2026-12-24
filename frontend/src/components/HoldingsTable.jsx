@@ -200,7 +200,7 @@ export const maskSymbol = (sym, isMasked) => {
 
 
 function IndmoneyAccordionView({ holding, currentTxnData, formatCurrency, onPortfolioUpdate, isMasked = false }) {
-  const { authFetch, user } = useAuth();
+  const { authFetch } = useAuth();
   const { defaultOwner, maskMemberName: maskMember } = useTenant();
   const ind = currentTxnData?.indmoney_details || {};
   const [showUpdateModal, setShowUpdateModal] = useState(false);
@@ -2490,7 +2490,7 @@ function NpsAccordionView({ holding, currentTxnData, formatCurrency, onOpenEditU
 }
 
 export default function HoldingsTable({ holdings = [], familySummary = null, onPortfolioUpdate, isMasked = false }) {
-  const { authFetch } = useAuth();
+  const { authFetch, user } = useAuth();
   const {
     members,
     defaultOwner,

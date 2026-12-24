@@ -13,4 +13,13 @@ frontend/node_modules
 frontend/dist
 tests
 *.log
-.env.backup
+.env
+.env.*
+!.env.example
+!.env.sample
+.pytest_cache
+tenant_data
+data
+*.db
+*.sqlite
+*.sqlite3

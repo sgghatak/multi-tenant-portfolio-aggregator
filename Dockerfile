@@ -31,9 +31,14 @@ RUN playwright install --with-deps chromium
 
 # Copy source code and newly compiled production frontend
 COPY modules /app/modules
+COPY alembic.ini /app/alembic.ini
+COPY alembic /app/alembic
+COPY scripts /app/scripts
+COPY fixtures /app/fixtures
 COPY api.py /app/api.py
 COPY main.py /app/main.py
 COPY --from=frontend-builder /app/frontend/dist /app/frontend/dist
+RUN mkdir -p /app/data
 
 # Expose internal FastAPI port
 EXPOSE 8000

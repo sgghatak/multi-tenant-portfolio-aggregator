@@ -1,0 +1,49 @@
+services:
+  mt-postgres:
+    image: postgres:18-alpine
+    container_name: portfolio-mt-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${MT_POSTGRES_USER:-portfolio}
+      POSTGRES_PASSWORD: ${MT_POSTGRES_PASSWORD:-change_me_strong_password}
+      POSTGRES_DB: ${MT_POSTGRES_DB:-portfolio_aggregator}
+    volumes:
+      - mt_postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${MT_POSTGRES_USER:-portfolio} -d ${MT_POSTGRES_DB:-portfolio_aggregator}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mt-internal
+
+  mt-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: portfolio-mt-app
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: ${DATA_DIR:-/app/data}
+    volumes:
+      - ${HOST_DATA_DIR:-./tenant_data}:/app/data
+    depends_on:
+      mt-postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MT_APP_PORT:-8001}:8000"
+    networks:
+      - mt-internal
+      - caddy-edge
+
+networks:
+  mt-internal:
+    driver: bridge
+  caddy-edge:
+    external: true
+    name: ${CADDY_NETWORK:-portfolio-network}
+
+volumes:
+  mt_postgres_data:
